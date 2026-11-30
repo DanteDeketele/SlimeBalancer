@@ -210,7 +210,9 @@ export class SpreadGame {
   steer(sl, dt) {
     let target = null;
     if (sl.human) {
-      const v = this.ctx.input.players[sl.player];
+      // Like Slime Ski: alone, any puck, stick or key steers (the dock's pucks can
+      // sit on either of its controllers); in a duel each player has their own.
+      const v = this.ctx.playerCount === 2 ? this.ctx.input.players[sl.player] : this.ctx.input.vector;
       if (Math.hypot(v.x, v.y) > 0.35) target = Math.atan2(v.y, v.x);
     } else {
       target = this.think(sl, dt);
