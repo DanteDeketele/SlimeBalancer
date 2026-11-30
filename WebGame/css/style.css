@@ -179,3 +179,4 @@ body[data-mode="coop"] #hud::before { content: "Samen"; position: absolute; top:
 .spread-timer { display: none; position: fixed; top: 2.4vh; right: 3vw; z-index: 4; pointer-events: none; font-weight: 700; font-size: clamp(24px, 4.5vh, 44px); color: #fff; -webkit-text-stroke: 3px rgba(0, 0, 0, .55); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
 body[data-screen="game"] .spread-timer, body[data-screen="end"] .spread-timer { display: block; }
 .spread-timer.is-low { color: #ff6b6b; animation: pop 1s ease-out infinite; }
+body[data-mode="versus"] .spread-timer { right: auto; left: 50%; transform: translateX(-50%); }
