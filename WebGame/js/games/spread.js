@@ -18,6 +18,7 @@ const ROUND = 120; // seconds
 const TURN = 5.5; // rad/s
 const START_R = 3.2; // radius of the starting puddle, in cells
 const PX = 16; // texture pixels per cell
+const MAX_PTS = 1500; // trail points drawn per slime
 const RIVAL_COLORS = ["#b56cff", "#ffd23f", "#ff5c8a"];
 // ?demo: the players play themselves and nobody stays dead (used to record the info video)
 const DEMO = new URLSearchParams(location.search).has("demo");
@@ -40,7 +41,7 @@ export class SpreadGame {
     this.trail = new Int8Array(COLS * ROWS).fill(-1);
     this.slimes = [];
     this.time = ROUND;
-    this.dirty = true;
+    this.dirty = true; // field texture needs a redraw
   }
 
   resize(aspect) {
@@ -95,7 +96,12 @@ export class SpreadGame {
       const head = makeSlime(color, { eyes: true });
       head.scale.setScalar(1.05);
       s.add(head);
-      const sl = { id: i, player: i < players ? i : null, human, color, css: `#${color.getHexString()}`, head, spawn: spawns[i], cells: 0, path: [], respawnIn: 0 };
+      const sl = { id: i, player: i < players ? i : null, human, color, css: `#${color.getHexString()}`, head, spawn: spawns[i], cells: 0, path: [], pts: [], respawnIn: 0 };
+      sl.ribbons = [
+        new Ribbon(color, CELL * 0.62, 0.03),
+        new Ribbon(color.clone().offsetHSL(0, -0.1, 0.25), CELL * 0.2, 0.04),
+      ];
+      for (const r of sl.ribbons) s.add(r.mesh);
       this.slimes.push(sl);
       this.spawn(sl);
     }
@@ -139,7 +145,7 @@ export class SpreadGame {
     sl.head.visible = true;
     sl.plan = null;
     sl.pop = 1;
-    this.dirty = true;
+    sl.trailDirty = true;
   }
 
   setOwner(i, id) {
@@ -148,6 +154,7 @@ export class SpreadGame {
     if (was >= 0) this.slimes[was].cells--;
     if (id >= 0) this.slimes[id].cells++;
     this.owner[i] = id;
+    this.dirty = true;
   }
 
   burst(sl) {
@@ -167,7 +174,7 @@ export class SpreadGame {
       for (let i = 0; i < this.owner.length; i++) if (this.owner[i] === sl.id) this.setOwner(i, -1);
       sl.respawnIn = 3;
     }
-    this.dirty = true;
+    sl.trailDirty = true;
   }
 
   finish() {
@@ -204,6 +211,12 @@ export class SpreadGame {
     }
     this.renderTimer();
     this.pose(dt);
+    for (const sl of this.slimes) {
+      if (!sl.trailDirty) continue;
+      sl.trailDirty = false;
+      const pts = sl.path.length ? sl.pts : [];
+      for (const r of sl.ribbons) r.set(pts);
+    }
     if (this.dirty) this.draw();
   }
 
@@ -266,8 +279,8 @@ export class SpreadGame {
     if (!sl.path.length) sl.pts = [{ x: sl.ox, y: sl.oy }]; // where the trail leaves the puddle
     this.trail[i] = sl.id;
     sl.path.push(i);
-    sl.pts.push({ x: sl.x, y: sl.y }); // for drawing a smooth line
-    this.dirty = true;
+    if (sl.pts.length < MAX_PTS) sl.pts.push({ x: sl.x, y: sl.y }); // for drawing a smooth line
+    sl.trailDirty = true;
   }
 
   cut(by, victim) {
@@ -331,7 +344,7 @@ export class SpreadGame {
       sl.pop = 1.35;
     }
     for (const v of victims) this.cut(sl, v);
-    this.dirty = true;
+    sl.trailDirty = true;
   }
 
   // Two heads bump: whoever is out on a trail loses. Both out, both burst.
@@ -464,6 +477,9 @@ export class SpreadGame {
     }
   }
 
+  // The field texture only holds the floor and the puddles, so it is redrawn and
+  // sent to the GPU only when a puddle changes (a capture, a spawn, a burst).
+  // Trails are ribbon meshes, updated when a slime enters a new cell.
   draw() {
     this.dirty = false;
     const g = this.g;
@@ -499,24 +515,6 @@ export class SpreadGame {
       shape(-2, light);
       shape(0, sl.css);
     }
-    // trails: a goo line through the cells, from home to the slime
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    for (const sl of this.slimes) {
-      if (!sl.path.length) continue;
-      const pts = sl.pts.map((p) => [((p.x + W / 2) / CELL) * P, ((H / 2 - p.y) / CELL) * P]);
-      const line = (width, color, alpha) => {
-        g.globalAlpha = alpha;
-        g.strokeStyle = color;
-        g.lineWidth = width;
-        g.beginPath();
-        pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
-        g.stroke();
-      };
-      line(P * 0.62, sl.css, 1);
-      line(P * 0.2, `#${sl.color.clone().offsetHSL(0, -0.1, 0.25).getHexString()}`, 0.9);
-      g.globalAlpha = 1;
-    }
     this.tex.needsUpdate = true;
   }
 
@@ -538,5 +536,48 @@ export class SpreadGame {
   dispose() {
     this.timerEl?.remove();
     this.tex?.dispose();
+    for (const sl of this.slimes) for (const r of sl.ribbons) r.dispose();
+  }
+}
+
+// A flat strip lying on the field through a list of points: one slime's trail.
+// The buffers are allocated once; set() rewrites them and only draws what's used.
+class Ribbon {
+  constructor(color, width, y) {
+    this.half = width / 2;
+    this.y = y;
+    this.pos = new Float32Array(MAX_PTS * 2 * 3);
+    const index = new Uint16Array((MAX_PTS - 1) * 6);
+    for (let k = 0; k < MAX_PTS - 1; k++) index.set([k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2], k * 6);
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geo.setIndex(new THREE.BufferAttribute(index, 1));
+    this.geo.setDrawRange(0, 0);
+    this.mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
+    this.mesh.frustumCulled = false;
+  }
+
+  set(pts) {
+    const n = Math.min(pts.length, MAX_PTS);
+    for (let k = 0; k < n; k++) {
+      const a = pts[Math.max(0, k - 1)];
+      const b = pts[Math.min(n - 1, k + 1)];
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len;
+      dy /= len;
+      const p = pts[k];
+      // world: x = x, z = -y; the side offset is the direction turned 90 degrees
+      this.pos.set([p.x - dy * this.half, this.y, -(p.y + dx * this.half), p.x + dy * this.half, this.y, -(p.y - dx * this.half)], k * 6);
+    }
+    this.geo.setDrawRange(0, Math.max(0, n - 1) * 6);
+    this.geo.attributes.position.needsUpdate = true;
+  }
+
+  dispose() {
+    this.geo.dispose();
+    this.mat.dispose();
   }
 }
