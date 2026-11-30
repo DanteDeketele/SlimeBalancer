@@ -32,6 +32,7 @@ body[data-bg="city"] #bg { background-image: linear-gradient(rgba(4, 10, 30, .25
 body[data-bg="nature"] #bg { background-image: url("../assets/img/bg-nature.jpg"); }
 body[data-bg="snake"] #bg { background: radial-gradient(circle at 50% 50%, #4c6b22, #2a3d10); }
 body[data-bg="ski"] #bg { background: #dfe6ee; }
+body[data-bg="spread"] #bg { background: radial-gradient(circle at 50% 45%, #6b55a8, #2c2150); }
 body:not([data-screen="game"]):not([data-screen="end"]):not([data-screen="countdown"]) #gl { visibility: hidden; }
 
 /* ---------- screens ---------- */
@@ -173,3 +174,8 @@ body[data-mode="versus"] .score-player { display: flex; }
 body[data-mode="coop"] #hud::before { content: "Samen"; position: absolute; top: calc(clamp(36px, 7vh, 72px) + 1vh); left: 0; right: 0; text-align: center; color: #fff; font-weight: 700; -webkit-text-stroke: 3px rgba(0, 0, 0, .5); paint-order: stroke fill; font-size: clamp(14px, 2vh, 18px); }
 .end-p { display: inline-flex; align-items: center; gap: 8px; margin: 0 10px; }
 .end-p::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--c); border: 2px solid #000; }
+
+/* Slime Spread round timer */
+.spread-timer { display: none; position: fixed; top: 2.4vh; right: 3vw; z-index: 4; pointer-events: none; font-weight: 700; font-size: clamp(24px, 4.5vh, 44px); color: #fff; -webkit-text-stroke: 3px rgba(0, 0, 0, .55); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
+body[data-screen="game"] .spread-timer, body[data-screen="end"] .spread-timer { display: block; }
+.spread-timer.is-low { color: #ff6b6b; animation: pop 1s ease-out infinite; }
