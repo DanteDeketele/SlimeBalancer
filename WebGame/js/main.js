@@ -10,6 +10,7 @@ import { TiltGame } from "./games/tilt.js";
 import { SnakeGame } from "./games/snake.js";
 import { SnakeIoGame } from "./games/snakeio.js";
 import { BalanceGame } from "./games/balance.js";
+import { SpreadGame } from "./games/spread.js";
 
 // Unity GameManager.AvailableGames, in the same order with the same texts.
 const GAMES = [
@@ -71,6 +72,23 @@ const GAMES = [
       mode: "coop",
       genre: "Samen",
       text: ["Samen één bord! Speler 1 kantelt links en rechts, speler 2 kantelt naar voren en naar achteren.", "Hou de slime samen zo lang mogelijk op het bord."],
+    },
+  },
+  {
+    id: "Spread",
+    name: "Slime Spread",
+    genre: "Gebied",
+    logo: "assets/img/logo-spread.jpg",
+    video: "assets/video/spread.mp4",
+    text: [
+      "Verlaat je plas en trek een sliertje slijm achter je aan. Kom terug in je eigen kleur en alles wat je omcirkeld hebt wordt van jou.",
+      "Raak je het spoor van een andere slime, dan spat hij uit elkaar. Bots je op je eigen spoor, dan ben jij eraan! Je score is hoeveel procent van het veld van jou is na 2 minuten.",
+    ],
+    Game: SpreadGame,
+    duo: {
+      mode: "versus",
+      genre: "Duel",
+      text: ["Twee slimes, één veld. Trek lussen en kleur zoveel mogelijk van het veld in je eigen kleur.", "Raak het spoor van de ander en hij spat uit elkaar. Leeft na 2 minuten iedereen nog, dan wint wie het meeste veld heeft."],
     },
   },
 ];
@@ -578,6 +596,7 @@ function endConfirm(byClick = false) {
 
 function disposeGame() {
   if (!state.game) return;
+  state.game.dispose?.();
   state.game.scene.traverse((o) => {
     o.geometry?.dispose?.();
   });
