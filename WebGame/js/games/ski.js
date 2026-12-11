@@ -5,7 +5,7 @@
 // 2 players (race): both skiers on the same slope, split screen. A skier who hits
 // something is out; the last one still skiing wins.
 import * as THREE from "three";
-import { loadModel, loadTexture, fitHeight, flattenModel } from "../assets.js";
+import { loadModel, loadTexture, fitHeight, flattenModel, simplifyGeometry } from "../assets.js";
 import { makeSlime } from "../slime.js";
 
 const SPAWN_AHEAD = 120; // Unity SpawnAheadDistance
@@ -14,6 +14,7 @@ const TREE_RADIUS = 2.06; // Unity Tree prefab SphereCollider
 const SNOWMAN_RADIUS = 0.56; // Unity "Tree 1" (snowman) prefab SphereCollider
 const PLAYER_RADIUS = 0.5;
 const MAX_TREES = 1400;
+const TREE_CELL = 0.3; // low-poly grid for the tree model (see simplifyGeometry)
 const POLE_GEO = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 10);
 const POLE_MAT = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.5 });
 
@@ -117,7 +118,7 @@ export class SkiGame {
       treeParts = flattenModel(tree).map(({ geometry, material }) => {
         const name = (material?.name || "").toLowerCase();
         const trunk = /trunk|bark|wood|stam|brown/.test(name);
-        return { geometry, material: new THREE.MeshStandardMaterial({ color: trunk ? 0x6b4a2b : 0x2f8f3a, roughness: 0.9, flatShading: true }) };
+        return { geometry: simplifyGeometry(geometry, TREE_CELL), material: new THREE.MeshStandardMaterial({ color: trunk ? 0x6b4a2b : 0x2f8f3a, roughness: 0.9, flatShading: true }) };
       });
     }
     if (!treeParts || !treeParts.length) treeParts = proceduralTree();
@@ -131,6 +132,7 @@ export class SkiGame {
 
     const carrot = await loadModel("assets/models/carrot.fbx");
     this.carrotTemplate = carrot;
+    this.makeShared();
 
     // Skis, fixed to the camera like in the Unity first-person view.
     for (const sk of this.skiers) {
@@ -204,14 +206,16 @@ export class SkiGame {
   }
 
   makeGate(x, z) {
+    // Geometry and materials are shared by every gate and snowman: a fresh set per
+    // spawn kept piling up on the GPU (they were never disposed) during a long run.
+    const r = this.shared;
     const g = new THREE.Group();
-    const flagMat = new THREE.MeshStandardMaterial({ color: 0x30d5c8, roughness: 0.5, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       const pole = new THREE.Mesh(POLE_GEO, POLE_MAT);
       pole.position.y = 1.1;
       const holder = new THREE.Group();
       holder.add(pole);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.55), flagMat);
+      const flag = new THREE.Mesh(r.flagGeo, r.flagMat);
       flag.position.set(-side * 0.42, 1.85, 0);
       holder.add(flag);
       holder.position.x = side * 3;
@@ -222,39 +226,58 @@ export class SkiGame {
     return g;
   }
 
-  makeSnowman() {
-    const g = new THREE.Group();
+  makeShared() {
     const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
     const coal = new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.6 });
-    const sizes = [[0.6, 0.55], [0.42, 1.38], [0.3, 1.95]];
-    for (const [r, y] of sizes) {
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), white);
+    const orange = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 });
+    let noseGeo = null;
+    if (this.carrotTemplate) {
+      // The carrot model is ~3200 triangles for a 30 cm nose; a low-poly copy looks the same.
+      const parts = flattenModel(this.carrotTemplate.clone());
+      if (parts.length) noseGeo = carrotNose(parts[0].geometry);
+    }
+    this.shared = {
+      white,
+      coal,
+      orange,
+      noseGeo,
+      flagGeo: new THREE.PlaneGeometry(0.8, 0.55),
+      flagMat: new THREE.MeshStandardMaterial({ color: 0x30d5c8, roughness: 0.5, side: THREE.DoubleSide }),
+      balls: [[0.6, 0.55], [0.42, 1.38], [0.3, 1.95]].map(([radius, y]) => ({ geo: new THREE.SphereGeometry(radius, 16, 10), y })),
+      eyeGeo: new THREE.SphereGeometry(0.04, 6, 4),
+      coneGeo: new THREE.ConeGeometry(0.05, 0.28, 8),
+      hatGeo: new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12),
+      brimGeo: new THREE.CylinderGeometry(0.32, 0.32, 0.04, 12),
+    };
+  }
+
+  makeSnowman() {
+    const r = this.shared;
+    const g = new THREE.Group();
+    for (const { geo, y } of r.balls) {
+      const ball = new THREE.Mesh(geo, r.white);
       ball.position.y = y;
       g.add(ball);
     }
     for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), coal);
+      const eye = new THREE.Mesh(r.eyeGeo, r.coal);
       eye.position.set(side * 0.1, 2.02, 0.27);
       g.add(eye);
     }
     let nose;
-    if (this.carrotTemplate) {
-      nose = fitHeight(this.carrotTemplate.clone(), 0.3);
-      nose.traverse((c) => {
-        if (c.isMesh) c.material = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.6 });
-      });
-      nose.rotation.x = Math.PI / 2;
-      nose.position.set(0, 1.93, 0.27);
+    if (r.noseGeo) {
+      nose = new THREE.Mesh(r.noseGeo, r.orange);
+      nose.position.set(0, 1.93, 0.25);
     } else {
-      nose = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.28, 10), new THREE.MeshStandardMaterial({ color: 0xff7a1a }));
+      nose = new THREE.Mesh(r.coneGeo, r.orange);
       nose.rotation.x = Math.PI / 2;
       nose.position.set(0, 1.93, 0.4);
     }
     g.add(nose);
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 16), coal);
+    const hat = new THREE.Mesh(r.hatGeo, r.coal);
     hat.position.y = 2.3;
     g.add(hat);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), coal);
+    const brim = new THREE.Mesh(r.brimGeo, r.coal);
     brim.position.y = 2.16;
     g.add(brim);
     return g;
@@ -373,9 +396,13 @@ export class SkiGame {
     const p = new THREE.Vector3();
     const s = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
+    // Only send the trees a camera can actually see (the slope spawns them 60 m to
+    // each side, most of them off screen). Margin covers the tree width and the roll.
+    const views = this.skiers.map((sk) => ({ x: sk.x, z: sk.camera.position.z, tan: Math.tan(THREE.MathUtils.degToRad(sk.camera.fov / 2)) * sk.camera.aspect * 1.2 }));
     let n = 0;
     for (const ob of this.obstacles) {
       if (ob.snowman || n >= MAX_TREES) continue;
+      if (!views.some((v) => Math.abs(ob.x - v.x) < (v.z - ob.z) * v.tan + 4)) continue;
       q.setFromAxisAngle(up, ob.rot);
       m.compose(p.set(ob.x, 0, ob.z), q, s.setScalar(ob.scale));
       for (const mesh of this.treeMeshes) mesh.setMatrixAt(n, m);
@@ -386,6 +413,34 @@ export class SkiGame {
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
+}
+
+// The carrot model's long side isn't its Y axis, so scaling it to "0.3 m high" made a
+// huge nose sticking up. Lay its long side along +Z (out of the face), thick end at
+// the face, 0.3 m long, and make it low-poly.
+function carrotNose(source) {
+  const geo = source.clone();
+  geo.computeBoundingBox();
+  const size = geo.boundingBox.getSize(new THREE.Vector3());
+  if (size.x >= size.y && size.x >= size.z) geo.rotateY(Math.PI / 2);
+  else if (size.y >= size.x && size.y >= size.z) geo.rotateX(Math.PI / 2);
+  geo.center();
+  geo.computeBoundingBox();
+  const length = geo.boundingBox.max.z - geo.boundingBox.min.z || 1;
+  geo.scale(0.3 / length, 0.3 / length, 0.3 / length);
+  // thick end: the half whose vertices sit furthest from the axis
+  const pos = geo.attributes.position;
+  let front = 0;
+  let back = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot(pos.getX(i), pos.getY(i));
+    if (pos.getZ(i) > 0) front = Math.max(front, r);
+    else back = Math.max(back, r);
+  }
+  if (front > back) geo.rotateY(Math.PI);
+  geo.computeBoundingBox();
+  geo.translate(0, 0, -geo.boundingBox.min.z);
+  return simplifyGeometry(geo, 0.012);
 }
 
 function proceduralTree() {
