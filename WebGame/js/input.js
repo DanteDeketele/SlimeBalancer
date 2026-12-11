@@ -75,19 +75,50 @@ function shape(v) {
   return Math.sign(v) * Math.min(1, (m - DEADZONE) / (1 - DEADZONE));
 }
 
+// The dock is a generic HID gamepad (mapping ""), not a "standard" one, so the
+// browser does not line its controls up like an Xbox pad:
+// - right stick: the dock sends Z and Rz. Chromium lists generic axes by HID
+//   usage (X 0, Y 1, Z 2, Rx 3, Ry 4, Rz 5, hat 9), so Rz is axis 5 there;
+//   other browsers list them in report order (Rz is axis 3).
+// - D-pad: Chromium puts the hat switch on axis 9 (-1 is up, steps of 2/7
+//   clockwise, outside -1..1 is centered); there are no D-pad buttons.
+// - face buttons: the dock's numbers are A 0, B 1, X 3, Y 4.
+const DOCK_PAD = /2886|slimebalancer/i;
+const HAT = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+const chromium =
+  Boolean(navigator.userAgentData?.brands?.some((brand) => /chrom/i.test(brand.brand))) || /Chrome\//.test(navigator.userAgent);
+
+function padControls(pad) {
+  const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
+  const standard = pad.mapping === "standard";
+  const left = pad.axes.length >= 2 ? { x: pad.axes[0], y: -pad.axes[1] } : null;
+  const ry = !standard && chromium && pad.axes.length >= 6 ? 5 : 3;
+  const right = pad.axes.length > ry ? { x: pad.axes[2], y: -pad.axes[ry] } : null;
+  let dpad = null;
+  if (pad.buttons.length >= 16 && standard) {
+    dpad = { x: b(15) - b(14), y: b(12) - b(13) };
+  } else if (!standard && Number.isFinite(pad.axes[9])) {
+    const hat = pad.axes[9];
+    const [x, y] = Math.abs(hat) <= 1.01 ? HAT[Math.round((hat + 1) * 3.5) % 8] : [0, 0];
+    dpad = { x, y };
+  } else if (pad.buttons.length >= 16) {
+    dpad = { x: b(15) - b(14), y: b(12) - b(13) };
+  }
+  // Face buttons (the dock can map a puck to them): A = down, Y = up, X = left, B = right.
+  let face = null;
+  if (DOCK_PAD.test(pad.id) && !standard) face = { x: b(1) - b(3), y: b(4) - b(0) };
+  else if (pad.buttons.length >= 4) face = { x: b(1) - b(2), y: b(3) - b(0) };
+  return { left, right, dpad, face };
+}
+
 function gamepadVector() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let best = null;
   let bestMag = 0;
   for (const pad of pads) {
     if (!pad || !pad.connected) continue;
-    const candidates = [];
-    if (pad.axes.length >= 2) candidates.push({ x: pad.axes[0], y: -pad.axes[1] });
-    if (pad.axes.length >= 4) candidates.push({ x: pad.axes[2], y: -pad.axes[3] });
-    const b = (i) => (pad.buttons[i] ? pad.buttons[i].value : 0);
-    if (pad.buttons.length >= 16) candidates.push({ x: b(15) - b(14), y: b(12) - b(13) });
-    // Face buttons (the dock can map a puck to them): A = down, Y = up, X = left, B = right.
-    if (pad.buttons.length >= 4) candidates.push({ x: b(1) - b(2), y: b(3) - b(0) });
+    const { left, right, dpad, face } = padControls(pad);
+    const candidates = [left, right, dpad, face].filter(Boolean);
     for (const c of candidates) {
       const v = { x: shape(c.x), y: shape(c.y) };
       const mag = Math.hypot(v.x, v.y);
@@ -120,11 +151,7 @@ function playerVectors() {
   const p1 = [];
   const p2 = [];
   pads.forEach((pad, i) => {
-    const b = (n) => (pad.buttons[n] ? pad.buttons[n].value : 0);
-    const left = pad.axes.length >= 2 ? { x: pad.axes[0], y: -pad.axes[1] } : null;
-    const right = pad.axes.length >= 4 ? { x: pad.axes[2], y: -pad.axes[3] } : null;
-    const dpad = pad.buttons.length >= 16 ? { x: b(15) - b(14), y: b(12) - b(13) } : null;
-    const face = pad.buttons.length >= 4 ? { x: b(1) - b(2), y: b(3) - b(0) } : null;
+    const { left, right, dpad, face } = padControls(pad);
     if (i === 0) {
       p1.push(left, dpad);
       p2.push(right, face);
