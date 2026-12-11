@@ -11,6 +11,8 @@ import { SnakeGame } from "./games/snake.js";
 import { SnakeIoGame } from "./games/snakeio.js";
 import { BalanceGame } from "./games/balance.js";
 import { SpreadGame } from "./games/spread.js";
+import { MarbleGame } from "./games/marble.js";
+import { SurfGame } from "./games/surf.js";
 
 // Unity GameManager.AvailableGames, in the same order with the same texts.
 const GAMES = [
@@ -89,6 +91,40 @@ const GAMES = [
       mode: "versus",
       genre: "Duel",
       text: ["Twee slimes, één veld. Trek lussen en kleur zoveel mogelijk van het veld in je eigen kleur.", "Raak het spoor van de ander en hij spat uit elkaar. Leeft na 2 minuten iedereen nog, dan wint wie het meeste veld heeft."],
+    },
+  },
+  {
+    id: "Marble",
+    name: "Goo Marble Run",
+    genre: "Doolhof",
+    logo: "assets/img/logo-marble.jpg",
+    video: "assets/video/marble.mp4",
+    text: [
+      "Kantel het doolhof zodat je slime naar de groene afvoer rolt, voordat de tijd op is. Elk level is een groter doolhof.",
+      "Vanaf level 3 liggen er paarse goo-putten naast het pad: val je erin, dan moet je een stukje terug en verlies je 3 seconden. Gouden druppels in doodlopende gangen geven bonuspunten.",
+    ],
+    Game: MarbleGame,
+    duo: {
+      mode: "coop",
+      genre: "Samen",
+      text: ["Samen één doolhof! Speler 1 kantelt links en rechts, speler 2 kantelt naar voren en naar achteren.", "Rol de slime samen door zoveel mogelijk levels."],
+    },
+  },
+  {
+    id: "Surf",
+    name: "Slime Surf",
+    genre: "Actie",
+    logo: "assets/img/logo-surf.jpg",
+    video: "assets/video/surf.mp4",
+    text: [
+      "Surf over de eindeloze slijmzee. Kantel links en rechts om rotsen, boeien en kwallen te ontwijken. Naar voren kantelen geeft snelheid, naar achteren remt af.",
+      "Je hebt 3 levens. Hoe verder je komt, hoe meer punten, en elke gouden druppel is 10 punten extra.",
+    ],
+    Game: SurfGame,
+    duo: {
+      mode: "versus",
+      genre: "Race",
+      text: ["Gesplitst scherm, dezelfde zee. Wie het eerst over de finish komt wint.", "Bots je ergens tegen, dan lig je even stil. Een gouden druppel geeft je een korte boost."],
     },
   },
 ];
