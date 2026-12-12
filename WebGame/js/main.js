@@ -59,7 +59,7 @@ const GAMES = [
       mode: "versus",
       genre: "Duel",
       Game: SnakeIoGame,
-      text: ["Twee slangen glijden vrij over het veld en draaien mee met je puck. Eet slimedruppels om langer te worden.", "Bots je met je kop tegen de muur of de andere slang, dan spat je uit elkaar en wint de ander. Snij je tegenstander de weg af!"],
+      text: ["Twee slangen glijden vrij over het veld en draaien mee met je balansbord. Eet slimedruppels om langer te worden.", "Bots je met je kop tegen de muur of de andere slang, dan spat je uit elkaar en wint de ander. Snij je tegenstander de weg af!"],
     },
   },
   {
