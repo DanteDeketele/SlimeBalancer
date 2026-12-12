@@ -50,13 +50,13 @@ const GAMES = [
     genre: "Klassieker",
     logo: "assets/img/logo-snake.jpg",
     video: "assets/video/snake.mp4",
-    text: ["Kantel je puck en je slime glijdt vrij over het veld in die richting. Tik andere slimes aan om ze achter je te plaatsen.", "Tegen de muur bots je gewoon terug. Word zo lang mogelijk zonder in je eigen staart te rijden!"],
+    text: ["Kantel je balansbord en je slime glijdt vrij over het veld in die richting. Tik andere slimes aan om ze achter je te plaatsen.", "Tegen de muur bots je gewoon terug. Word zo lang mogelijk zonder in je eigen staart te rijden!"],
     Game: SnakeGame,
     duo: {
       mode: "versus",
       genre: "Duel",
       Game: SnakeIoGame,
-      text: ["Twee slangen glijden vrij over het veld en draaien mee met je puck. Eet slimedruppels om langer te worden.", "Bots je met je kop tegen de muur of de andere slang, dan spat je uit elkaar en wint de ander. Snij je tegenstander de weg af!"],
+      text: ["Twee slangen glijden vrij over het veld en draaien mee met je balansbord. Eet slimedruppels om langer te worden.", "Bots je met je kop tegen de muur of de andere slang, dan spat je uit elkaar en wint de ander. Snij je tegenstander de weg af!"],
     },
   },
   {
