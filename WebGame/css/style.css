@@ -204,3 +204,7 @@ body[data-screen="game"] :is(.surf-lives, .race-bar), body[data-screen="end"] :i
 .race-flag { position: absolute; right: -6px; top: -28px; font-weight: 700; font-size: 16px; color: #fff; -webkit-text-stroke: 3px rgba(0, 0, 0, .55); paint-order: stroke fill; }
 .split-line { display: none; position: fixed; top: 0; bottom: 0; left: 50%; width: 4px; margin-left: -2px; background: rgba(0, 0, 0, .45); z-index: 3; pointer-events: none; }
 body[data-screen="game"] .split-line, body[data-screen="end"] .split-line { display: block; }
+
+/* Kiosk (?kiosk=): the site's kiosk page decides what comes after a game. */
+.is-kiosk .end-buttons,
+.is-kiosk #screen-end .controls { display: none; }

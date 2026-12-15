@@ -151,6 +151,33 @@ const playerCount = () => (store.get("players", 1) === 2 ? 2 : 1);
 const duo = () => playerCount() === 2;
 const scoreKey = (game) => (duo() ? `${game.id}.duo` : game.id);
 
+// ---------- kiosk ----------
+// ?kiosk=<token>: the game runs inside the site's kiosk page (/kiosk/). It skips the
+// menus, reports its state to that page, and the page decides what comes next.
+// Messages: ready, started, activity (someone is moving), gameOver.
+const KIOSK = params.get("kiosk") || "";
+if (KIOSK) document.body.classList.add("is-kiosk");
+function kioskPost(type, data = {}) {
+  if (!KIOSK || window.parent === window) return;
+  window.parent.postMessage({ source: "slimebalancer-game", kiosk: KIOSK, type, ...data }, "*");
+}
+let kioskSample = null;
+let kioskTimer = 0;
+// Activity = the tilt changed, not how far it is tilted: a board that rests on
+// one edge reads as a steady tilt without anyone on it.
+function kioskTick(dt) {
+  if (!KIOSK) return;
+  kioskTimer += dt;
+  if (kioskTimer < 0.25) return;
+  kioskTimer = 0;
+  const now = input.players.map((p) => ({ x: p.x, y: p.y }));
+  if (kioskSample) {
+    const moved = now.map((p, i) => Math.hypot(p.x - kioskSample[i].x, p.y - kioskSample[i].y) > 0.04);
+    if (moved.some(Boolean)) kioskPost("activity", { players: moved });
+  }
+  kioskSample = now;
+}
+
 // ---------- renderer ----------
 const canvas = $("#gl");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -188,7 +215,9 @@ const state = {
   unsub: [],
 };
 
-const difficulty = () => store.get("difficulty", "medium");
+// ?difficulty= (kiosk) applies to this visit only; the Settings choice stays as it was.
+const DIFFICULTY_PARAM = ["easy", "medium", "hard"].includes(params.get("difficulty")) ? params.get("difficulty") : "";
+const difficulty = () => DIFFICULTY_PARAM || store.get("difficulty", "medium");
 const highScore = (id) => store.get(`highscore.${id}`, 0);
 const gameGenre = (g) => (duo() ? g.duo.genre : g.genre);
 const gameText = (g) => (duo() ? g.duo.text : g.text);
@@ -558,6 +587,7 @@ async function startGame(game) {
   show("game");
   instance.start();
   state.active = true;
+  kioskPost("started", { game: game.id, players: playerCount() });
   audio.playMusic(instance.music);
   audio.play("go");
   label.textContent = "GO!";
@@ -585,6 +615,11 @@ function endGame(result = {}) {
     $("#end-score").textContent = mode === "coop" ? `Samen: ${state.score}` : `Score: ${state.score}`;
   }
   $("#end-high").textContent = `High Score: ${highScore(scoreKey(state.gameData))}`;
+  if (KIOSK) {
+    // The kiosk page shows the result and starts the next round itself.
+    kioskPost("gameOver", { game: state.gameData.id, players: playerCount(), mode, score: state.score, scores: [...ctx.scores], winner: result.winner ?? null });
+    return;
+  }
   state.endChoice = 0;
   state.endReadyAt = performance.now() + 2000;
   renderEnd();
@@ -663,6 +698,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   updateInput();
+  kioskTick(dt);
   statusTimer += dt;
   if (statusTimer > 1) {
     statusTimer = 0;
@@ -694,6 +730,13 @@ if (params.get("game")) {
   else showSplash();
 } else showSplash();
 requestAnimationFrame(frame);
+if (KIOSK) {
+  // Nobody clicks a kiosk: take focus so the gamepad reaches this frame, and start
+  // the sound if the browser allows it (Chrome kiosk launch flags, see the manual).
+  window.focus();
+  audio.unlock();
+  kioskPost("ready");
+}
 
 // for automated checks
 window.__slime = { state, GAMES, startGame };

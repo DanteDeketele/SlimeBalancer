@@ -30,6 +30,22 @@ scores, plus a new *Kantelrichting* switch to flip forward/back tilt).
 
 The board LED strip feedback from the Unity build is shown as a coloured glow around the screen.
 
+## Kiosk mode
+
+The SlimeBalancer Duo site has a kiosk page (`/kiosk/`) for open days. It loads the game as
+`index.html?game=<id>&players=1|2&difficulty=easy|medium|hard&kiosk=<token>`. With `kiosk`
+the game starts straight away, shows no buttons on the Game Over screen and reports to the
+kiosk page with `postMessage` (`{ source: "slimebalancer-game", kiosk: <token>, type }`):
+
+| type | When |
+| --- | --- |
+| `ready` | The page has loaded. |
+| `started` | The countdown is over and the round runs. |
+| `activity` | A player's tilt changed in the last quarter second (sent at most 4 times a second). |
+| `gameOver` | The round ended: `game`, `players`, `mode`, `score`, `scores`, `winner`. |
+
+The kiosk page decides what comes next (result screen, back to its attract loop).
+
 ## 2 players (local only)
 
 Tilt up on the main menu (or press Escape / click *Spelers*) to switch between 1 and 2
